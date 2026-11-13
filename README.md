@@ -88,6 +88,10 @@ Writes, creates, removes and wstats return `Rerror`; `Tauth` returns
 `Node` for each attach, which is enough for per-user namespaces. Assign
 `qid_path` yourself when a tree is rebuilt so clients see stable identities.
 
+Directory reads always return whole stat entries, even when a request would
+otherwise end in the middle of one; clients such as Inferno reject split
+entries.
+
 ## Scope
 
 The library targets 9P2000 message and stat encoding/decoding, a synchronous

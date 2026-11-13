@@ -41,6 +41,56 @@ def test_read_file_and_directory() -> None:
             assert client.stat(2).name == "index"
 
 
+def _entry_sizes(data: bytes) -> list[int]:
+    sizes = []
+    off = 0
+    while off < len(data):
+        size = int.from_bytes(data[off:off + 2], "little") + 2
+        sizes.append(size)
+        off += size
+    return sizes
+
+
+def test_directory_reads_return_whole_entries() -> None:
+    tree = _tree()
+    server = FileServer(tree, port=0)
+    full = tree.child("cal").directory_bytes()
+    sizes = _entry_sizes(full)
+    assert len(sizes) == 2
+
+    with server:
+        with Client.connect_tcp("127.0.0.1", server.port) as client:
+            client.negotiate()
+            client.attach(fid=0)
+            client.walk(0, 1, "cal")
+            client.open(1, int(OREAD))
+            # Large enough for one entry but not both.
+            count = max(sizes)
+            offset = 0
+            chunks = []
+            while True:
+                chunk = client.read(1, count, offset)
+                if not chunk:
+                    break
+                assert _entry_sizes(chunk) and sum(_entry_sizes(chunk)) == len(chunk)
+                chunks.append(chunk)
+                offset += len(chunk)
+            assert b"".join(chunks) == full
+
+
+def test_directory_reads_reject_misaligned_offsets() -> None:
+    with FileServer(_tree(), port=0) as server:
+        with Client.connect_tcp("127.0.0.1", server.port) as client:
+            client.negotiate()
+            client.attach(fid=0)
+            client.walk(0, 1, "cal")
+            client.open(1, int(OREAD))
+            with pytest.raises(RemoteError):
+                client.read(1, 4096, 1)
+            with pytest.raises(RemoteError):
+                client.read(1, 10, 0)
+
+
 def test_server_is_read_only() -> None:
     with FileServer(_tree(), port=0) as server:
         with Client.connect_tcp("127.0.0.1", server.port) as client:

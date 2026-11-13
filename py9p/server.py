@@ -152,6 +152,43 @@ class _Fid:
     opened: bool = False
 
 
+def _directory_slice(data: bytes, offset: int, count: int) -> bytes:
+    """Return whole stat entries starting at ``offset``.
+
+    9P directory reads must contain an integral number of entries; some
+    clients (Inferno among them) reject a reply that ends inside a stat
+    structure.
+    """
+    entries: list[bytes] = []
+    pos = 0
+    while pos < len(data):
+        if len(data) - pos < 2:
+            raise ValueError("truncated directory entry")
+        size = int.from_bytes(data[pos:pos + 2], "little") + 2
+        if size < 2 or pos + size > len(data):
+            raise ValueError("truncated directory entry")
+        entries.append(data[pos:pos + size])
+        pos += size
+
+    start = 0
+    index = 0
+    while index < len(entries) and start < offset:
+        start += len(entries[index])
+        index += 1
+    if start != offset:
+        if offset >= len(data):
+            return b""
+        raise ValueError("unaligned directory read")
+
+    out = bytearray()
+    while index < len(entries) and len(out) + len(entries[index]) <= count:
+        out += entries[index]
+        index += 1
+    if not out and index < len(entries):
+        raise ValueError("read count too small for directory entry")
+    return bytes(out)
+
+
 class _Connection:
     def __init__(self, server: "FileServer", sock: socket.socket) -> None:
         self.server = server
@@ -244,8 +281,15 @@ class _Connection:
                 return Rerror(ename="fid not open", tag=tag)
             count = max(0, min(int(request.count), max(0, self.msize - IOHDRSZ)))
             offset = max(0, int(request.offset))
-            data = fid.node.directory_bytes() if fid.node.is_dir else (fid.node.data or b"")
-            return Rread(data=data[offset:offset + count], tag=tag)
+            if fid.node.is_dir:
+                try:
+                    data = _directory_slice(
+                        fid.node.directory_bytes(), offset, count)
+                except ValueError as exc:
+                    return Rerror(ename=str(exc), tag=tag)
+            else:
+                data = (fid.node.data or b"")[offset:offset + count]
+            return Rread(data=data, tag=tag)
 
         if isinstance(request, Tstat):
             fid = self._fid(request.fid)

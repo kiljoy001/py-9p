@@ -4,6 +4,7 @@ from . import constants as _constants
 from .client import Client, RemoteError
 from .constants import *
 from .io import read_message, write_message
+from .server import FileServer, Node
 from .messages import (
     CodecError,
     Dir,
@@ -44,6 +45,8 @@ from .native import NativeUnavailable, decode_dir, encode_dir, encode_message, m
 
 __all__: list[str] = list(_constants.__all__) + [
     "Client",
+    "FileServer",
+    "Node",
     "RemoteError",
     "read_message",
     "write_message",

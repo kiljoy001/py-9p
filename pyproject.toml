@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "python-9p"
-version = "0.1.0"
+version = "0.2.0"
 description = "Pythonic 9P2000 messages and client helpers backed by plan9port's C wire codec."
 readme = "README.md"
 requires-python = ">=3.10"

@@ -60,13 +60,40 @@ msg = read_message(sock)
 `Client.rpc()` manages tags by default. Pass `tag=...` only when you need a
 specific protocol tag for a low-level probe.
 
+## Serving files
+
+`FileServer` is a small threaded, read-only 9P2000 server. Build a tree from
+`Node` values and let it listen:
+
+```python
+from py9p import Client, FileServer, Node, OREAD
+
+root = Node.directory("", [
+    Node.directory("notes", [
+        Node.file("todo", b"ship it\n"),
+    ]),
+])
+
+with FileServer(root, host="127.0.0.1", port=5656) as server:
+    with Client.connect_tcp("127.0.0.1", server.port) as c:
+        c.negotiate()
+        c.attach(fid=0, uname="glenda")
+        c.walk(0, 1, "notes/todo")
+        c.open(1, int(OREAD))
+        assert c.read(1, 4096) == b"ship it\n"
+```
+
+Writes, creates, removes and wstats return `Rerror`; `Tauth` returns
+"authentication not required". `root_for(uname, aname)` can return a different
+`Node` for each attach, which is enough for per-user namespaces. Assign
+`qid_path` yourself when a tree is rebuilt so clients see stable identities.
+
 ## Scope
 
-This first slice targets 9P2000 message and stat encoding/decoding plus a
-small synchronous client with multiplexed tagged RPC. It intentionally does
-not implement auth helpers, server dispatch, namespace/exportfs orchestration,
-or 9P2000.u extensions. Those belong in higher-level tools built on this
-protocol layer.
+The library targets 9P2000 message and stat encoding/decoding, a synchronous
+multiplexed client, and a small read-only file server. It intentionally does
+not implement auth helpers, authenticated exportfs, or 9P2000.u extensions.
+Those belong in higher-level tools built on this protocol layer.
 
 The native library is built from the vendored plan9port converters:
 `convM2S`, `convS2M`, `convM2D`, and `convD2M`. py9p adds only a small C shim
